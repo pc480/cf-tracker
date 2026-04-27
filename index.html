@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CF管理トラッカー</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #0a0a0f; color: #e8e4d9; 
+            font-family: Georgia, serif; min-height: 100vh;
+        }
+        .container { max-width: 560px; margin: 0 auto; padding: 20px; }
+        .header { 
+            background: linear-gradient(135deg,#1a1a2e,#16213e);
+            border-bottom: 1px solid #2a2a4a; padding: 18px 20px;
+        }
+        .title { font-size: 19px; font-weight: bold; color: #c9b8e8; }
+        .subtitle { font-size: 10px; letter-spacing: 4px; color: #6b6b8a; margin-bottom: 4px; }
+        .account-card {
+            background: #12121f; border: 1px solid #2a2a4a;
+            border-radius: 16px; margin-bottom: 14px; padding: 16px;
+        }
+        .balance { font-size: 20px; font-family: monospace; color: #7de0a0; }
+        .btn { 
+            background: #7c5cbf; border: none; border-radius: 8px;
+            padding: 10px 18px; color: #fff; font-size: 14px; 
+            cursor: pointer; font-family: Georgia, serif; margin: 4px;
+        }
+        .input { 
+            width: 100%; background: #12121f; border: 1px solid #3a3a5a;
+            border-radius: 8px; padding: 10px 14px; color: #e8e4d9;
+            font-size: 14px; font-family: Georgia, serif; margin: 8px 0;
+        }
+        .tabs { display: flex; gap: 8px; margin: 20px 0; }
+        .tab { 
+            background: transparent; border: 1px solid #3a3a5a; border-radius: 8px;
+            padding: 10px 15px; color: #6b6b8a; cursor: pointer; font-size: 12px;
+        }
+        .tab.active { background: #7c5cbf; color: #fff; border-color: #7c5cbf; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="container">
+            <div class="subtitle">2026年4月</div>
+            <div class="title">CF管理トラッカー</div>
+        </div>
+    </div>
+    
+    <div class="container">
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('personal')">👤 個人</div>
+            <div class="tab" onclick="showTab('corporate')">🏢 法人</div>
+            <div class="tab" onclick="exportData()">💾 保存</div>
+        </div>
+        
+        <div id="personal" class="tab-content active">
+            <h3>👤 個人口座</h3>
+            <div id="personal-accounts"></div>
+            <button class="btn" onclick="addAccount('personal')">+ 口座を追加</button>
+        </div>
+        
+        <div id="corporate" class="tab-content">
+            <h3>🏢 法人口座</h3>
+            <div id="corporate-accounts"></div>
+            <button class="btn" onclick="addAccount('corporate')">+ 口座を追加</button>
+        </div>
+    </div>
+
+    <script>
+        let accounts = JSON.parse(localStorage.getItem('cf-accounts') || '[]');
+        
+        function saveData() {
+            localStorage.setItem('cf-accounts', JSON.stringify(accounts));
+        }
+        
+        function showTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            
+            event.target.classList.add('active');
+            document.getElementById(tab).classList.add('active');
+            renderAccounts();
+        }
+        
+        function addAccount(entity) {
+            const name = prompt('口座名を入力してください:');
+            if (!name) return;
+            const balance = parseFloat(prompt('残高を入力してください:', '0') || '0');
+            accounts.push({ 
+                id: Date.now(), 
+                name, 
+                entity, 
+                balance, 
+                items: [],
+                incomes: []
+            });
+            saveData();
+            renderAccounts();
+        }
+        
+        function renderAccounts() {
+            ['personal', 'corporate'].forEach(entity => {
+                const container = document.getElementById(entity + '-accounts');
+                const entityAccounts = accounts.filter(a => a.entity === entity);
+                container.innerHTML = entityAccounts.map(acc => `
+                    <div class="account-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h4>${acc.name}</h4>
+                            <div class="balance">¥${acc.balance.toLocaleString()}</div>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="btn" onclick="editBalance(${acc.id})" style="background: #2a6a3a; font-size: 12px; padding: 6px 12px;">残高編集</button>
+                            <button class="btn" onclick="addIncome(${acc.id})" style="background: #1a3a2a; font-size: 12px; padding: 6px 12px;">収入追加</button>
+                            <button class="btn" onclick="addDeduction(${acc.id})" style="background: #3a2a5a; font-size: 12px; padding: 6px 12px;">引落追加</button>
+                            <button class="btn" onclick="deleteAccount(${acc.id})" style="background:#e05252; font-size: 12px; padding: 6px 12px;">削除</button>
+                        </div>
+                        ${renderIncomes(acc)}
+                        ${renderDeductions(acc)}
+                    </div>
+                `).join('');
+            });
+        }
+        
+        function renderIncomes(acc) {
+            if (!acc.incomes || acc.incomes.length === 0) return '';
+            return `
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #2a2a4a;">
+                    <div style="font-size: 11px; color: #7de0a0; margin-bottom: 8px;">💰 収入</div>
+                    ${acc.incomes.map(inc => `
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 0; font-size: 13px;">
+                            <span>${inc.frequency === 'fixed' ? '📆' : '💸'} ${inc.name}</span>
+                            <span style="color: #7de0a0;">¥${inc.amount.toLocaleString()}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        
+        function renderDeductions(acc) {
+            if (!acc.items || acc.items.length === 0) return '';
+            return `
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #2a2a4a;">
+                    <div style="font-size: 11px; color: #e05252; margin-bottom: 8px;">📤 引き落とし</div>
+                    ${acc.items.map(item => `
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 5px 0; font-size: 13px;">
+                            <span>${item.type === 'credit' ? '💳' : '🏦'} ${item.name} (${item.day}日)</span>
+                            <span style="color: #e05252;">¥${item.amount.toLocaleString()}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        
+        function editBalance(id) {
+            const acc = accounts.find(a => a.id === id);
+            const newBalance = parseFloat(prompt('新しい残高:', acc.balance) || acc.balance);
+            acc.balance = newBalance;
+            saveData();
+            renderAccounts();
+        }
+        
+        function addIncome(id) {
+            const acc = accounts.find(a => a.id === id);
+            const name = prompt('収入名:');
+            if (!name) return;
+            const amount = parseFloat(prompt('金額:') || '0');
+            const frequency = confirm('固定収入ですか？（キャンセルで不定期）') ? 'fixed' : 'irregular';
+            
+            if (!acc.incomes) acc.incomes = [];
+            acc.incomes.push({ id: Date.now(), name, amount, frequency });
+            saveData();
+            renderAccounts();
+        }
+        
+        function addDeduction(id) {
+            const acc = accounts.find(a => a.id === id);
+            const name = prompt('引き落とし名:');
+            if (!name) return;
+            const day = parseInt(prompt('引き落とし日 (1-31):') || '1');
+            const amount = parseFloat(prompt('金額:') || '0');
+            const type = confirm('クレジットカードですか？（キャンセルで振替）') ? 'credit' : 'transfer';
+            
+            if (!acc.items) acc.items = [];
+            acc.items.push({ id: Date.now(), name, day, amount, type });
+            saveData();
+            renderAccounts();
+        }
+        
+        function deleteAccount(id) {
+            if (confirm('本当に削除しますか？')) {
+                accounts = accounts.filter(a => a.id !== id);
+                saveData();
+                renderAccounts();
+            }
+        }
+        
+        function exportData() {
+            const data = JSON.stringify(accounts, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'cf-tracker-backup.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // 初期化
+        renderAccounts();
+    </script>
+</body>
+</html>
